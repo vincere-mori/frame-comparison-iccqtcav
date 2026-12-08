@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Серии RLPR</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font: 16px/1.5 system-ui, sans-serif;
+      color: #24292f;
+      background: #fff;
+    }
+
+    main { max-width: 46rem; margin: 2rem auto; padding: 0 1rem; }
+    h1 { font-size: 1.65rem; margin: 0 0 .75rem; }
+    h2 { font-size: 1.15rem; margin: 1.5rem 0 .5rem; }
+    form { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; }
+    select { font: inherit; padding: .3rem .6rem; }
+    figcaption, .source, #split { color: #57606a; }
+    figure { margin: 1rem 0 0; }
+    video { display: block; width: min(100%, 34rem); min-height: 9.5rem; object-fit: contain; background: #15171a; }
+    figcaption { margin-top: .35rem; }
+    table { width: 100%; max-width: 40rem; border-collapse: collapse; }
+    th, td { padding: .4rem .5rem; border-bottom: 1px solid #d8dee4; text-align: left; }
+    th[scope="row"] { font-weight: 400; }
+    th:not(:first-child), td { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    a { color: #0969da; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Видео и метрики по сериям</h1>
+    <form>
+      <label for="series">Серия</label>
+      <select id="series" disabled></select>
+      <span id="split" aria-live="polite"></span>
+    </form>
+
+    <figure>
+      <video id="clip" controls muted loop playsinline preload="metadata" aria-labelledby="clip-label"></video>
+      <figcaption id="clip-label">31 исходный кадр, 10 кадров/с</figcaption>
+    </figure>
+
+    <h2>Сравнение с более чётким кадром</h2>
+    <table aria-label="Метрики выбранной серии">
+      <thead>
+        <tr><th scope="col">Метод</th><th scope="col">PSNR, дБ</th><th scope="col">SSIM</th></tr>
+      </thead>
+      <tbody id="metrics"></tbody>
+    </table>
+    <p id="status" role="status">Загружаются серии…</p>
+
+    <p class="source">
+      <a href="https://github.com/vincere-mori/frame-comparison-iccqtcav/blob/main/frame-fusion.ipynb">Блокнот</a> |
+      <a href="https://data.mendeley.com/datasets/4rs5wpvckz/2">RLPR v2</a> |
+      <a href="https://www.sciencedirect.com/science/article/abs/pii/S1077314225000840">Статья</a> |
+      <a href="https://creativecommons.org/licenses/by-nc-nd/4.0/">CC BY-NC-ND 4.0</a>
+    </p>
+  </main>
+  <script>
+    const series = document.querySelector("#series");
+    const split = document.querySelector("#split");
+    const clip = document.querySelector("#clip");
+    const metrics = document.querySelector("#metrics");
+    const statusLine = document.querySelector("#status");
+    const methods = {
+      single: "Кадр 16, бикубика",
+      raw5: "Без совмещения, 5 кадров",
+      shift5: "Один сдвиг, 5 кадров",
+      flow5: "Фарнебек с весами, 5 кадров",
+      cnn: "Свёрточная сеть, 5 кадров",
+      raw31: "Без совмещения, 31 кадр",
+      flow31: "Фарнебек с весами, 31 кадр",
+      sharp: "Совмещение с повышением резкости, 5 кадров",
+      mix: "Мягкая и резкая версии вместе, 5 кадров"
+    };
+
+    function format(value, digits) {
+      return value.toLocaleString("ru-RU", {
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits
+      });
+    }
+
+    async function start() {
+      const response = await fetch("./data/series-scores.json");
+      if (!response.ok) throw new Error("Missing series");
+      const entries = await response.json();
+
+      for (const id of Object.keys(entries).sort()) {
+        series.add(new Option(id, id));
+      }
+
+      function showSeries() {
+        const id = series.value;
+        const entry = entries[id];
+        split.textContent = entry.split;
+        clip.src = "./data/videos/" + id + ".mp4";
+        const rows = new DocumentFragment();
+
+        for (const [key, name] of Object.entries(methods)) {
+          const [psnr, ssim] = entry.scores[key];
+          const row = document.createElement("tr");
+          const label = document.createElement("th");
+          label.scope = "row";
+          label.textContent = name;
+          row.append(label);
+          row.insertCell().textContent = format(psnr, 2);
+          row.insertCell().textContent = format(ssim, 3);
+          rows.append(row);
+        }
+
+        metrics.replaceChildren(rows);
+      }
+
+      series.value = "065";
+      series.addEventListener("change", showSeries);
+      series.disabled = false;
+      statusLine.hidden = true;
+      showSeries();
+    }
+
+    start().catch(() => {
+      statusLine.hidden = false;
+      statusLine.textContent = "Серии не загрузились. Обнови страницу.";
+    });
+  </script>
+</body>
+</html>
