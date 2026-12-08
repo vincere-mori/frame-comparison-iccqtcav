@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Сравнение кадров</title>
+</head>
+<body>
+  <p id="status" role="status">Загружаются серии и видео…</p>
+  <script>
+    const statusLine = document.querySelector("#status");
+
+    async function openViewer() {
+      const linkKey = new URLSearchParams(location.hash.slice(1)).get("k");
+      if (!linkKey || !/^[A-Za-z0-9_-]{43}$/.test(linkKey)) {
+        statusLine.textContent = "Открой полную ссылку на сравнение кадров.";
+        return;
+      }
+
+      const bytes = Uint8Array.from(
+        atob(linkKey.replaceAll("-", "+").replaceAll("_", "/")),
+        char => char.charCodeAt(0)
+      );
+      const key = await crypto.subtle.importKey("raw", bytes, "AES-GCM", false, ["decrypt"]);
+      const response = await fetch("./viewer.bin");
+      if (!response.ok) throw new Error("Viewer download failed");
+
+      const file = new Uint8Array(await response.arrayBuffer());
+      const contents = await crypto.subtle.decrypt(
+        { name: "AES-GCM", iv: file.subarray(0, 12) },
+        key,
+        file.subarray(12)
+      );
+      const stream = new Blob([contents]).stream().pipeThrough(new DecompressionStream("gzip"));
+      const html = await new Response(stream).text();
+
+      document.open();
+      document.write(html);
+      document.close();
+    }
+
+    openViewer().catch(() => {
+      statusLine.textContent = "Страница не загрузилась. Проверь, что ссылка скопирована целиком, и обнови страницу.";
+    });
+  </script>
+</body>
+</html>
